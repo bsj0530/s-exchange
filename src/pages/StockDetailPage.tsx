@@ -9,7 +9,7 @@ import type { Stock, StockDetail } from "../features/stock/model/stock.types";
 
 export default function StockDetailPage() {
   const navigate = useNavigate();
-  const { id } = useParams();
+  const { symbol } = useParams<{ symbol: string }>();
 
   const [detail, setDetail] = useState<StockDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -19,38 +19,48 @@ export default function StockDetailPage() {
 
   useEffect(() => {
     const fetchDetail = async () => {
-      if (!id) {
-        navigate("/home");
+      if (!symbol) {
+        navigate("/home", { replace: true });
         return;
       }
 
       try {
-        const result = await stockService.getStockDetailById(Number(id));
+        const result = await stockService.getStockDetailBySymbol(symbol);
 
         if (!result) {
-          navigate("/home");
+          navigate("/home", { replace: true });
           return;
         }
 
         setDetail(result);
-        setIsFavorite(stockService.isFavorite(result.id));
+
+        const favorite = await stockService.isFavorite(symbol);
+        setIsFavorite(favorite);
+      } catch (error) {
+        console.error(error);
+        navigate("/home", { replace: true });
       } finally {
         setLoading(false);
       }
     };
 
     fetchDetail();
-  }, [id, navigate]);
+  }, [symbol, navigate]);
 
   useEffect(() => {
     const runSearch = async () => {
-      if (!searchKeyword.trim()) {
-        setSearchResults([]);
-        return;
-      }
+      try {
+        if (!searchKeyword.trim()) {
+          setSearchResults([]);
+          return;
+        }
 
-      const results = await stockService.searchStocks(searchKeyword);
-      setSearchResults(results);
+        const results = await stockService.searchStocks(searchKeyword);
+        setSearchResults(results);
+      } catch (error) {
+        console.error(error);
+        setSearchResults([]);
+      }
     };
 
     runSearch();
@@ -59,17 +69,26 @@ export default function StockDetailPage() {
   const groupedSections = useMemo(() => {
     if (!detail) return [];
 
-    const groups = [];
+    const groups: StockDetail["sections"][] = [];
     for (let i = 0; i < detail.sections.length; i += 2) {
       groups.push(detail.sections.slice(i, i + 2));
     }
     return groups;
   }, [detail]);
 
-  const handleToggleFavorite = () => {
+  const handleToggleFavorite = async () => {
     if (!detail) return;
-    const updated = stockService.toggleFavorite(detail.id);
-    setIsFavorite(updated.includes(detail.id));
+
+    try {
+      const updated = await stockService.toggleFavorite(detail.symbol);
+      setIsFavorite(updated.includes(detail.symbol));
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  const handleStockClick = (symbol: string) => {
+    navigate(`/stock/${symbol}`);
   };
 
   if (loading) {
@@ -105,14 +124,14 @@ export default function StockDetailPage() {
             ) : (
               <ul className="space-y-1">
                 {searchResults.map((stock) => (
-                  <li key={stock.id}>
+                  <li key={stock.symbol}>
                     <button
                       type="button"
-                      onClick={() => navigate(`/stock/${stock.id}`)}
+                      onClick={() => handleStockClick(stock.symbol)}
                       className="flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left transition hover:bg-white/[0.03] active:bg-white/[0.05]"
                     >
                       <span className="text-[18px] font-medium text-white/92">
-                        {stock.name}
+                        {stock.name} ({stock.symbol})
                       </span>
                       <span className="text-[18px] font-semibold text-[#ff4d43]">
                         {stock.score}%
@@ -130,7 +149,7 @@ export default function StockDetailPage() {
         <div>
           <p className="mb-1 text-sm text-white/45">분석 상세</p>
           <h1 className="text-[32px] font-semibold tracking-[-0.04em] text-white">
-            {detail.name}
+            {detail.name} ({detail.symbol})
           </h1>
         </div>
 

@@ -30,6 +30,8 @@ export default function HomePage() {
 
         setTopStocks(top);
         setRecommendations(reco);
+      } catch (error) {
+        console.error(error);
       } finally {
         setLoading(false);
       }
@@ -40,20 +42,25 @@ export default function HomePage() {
 
   useEffect(() => {
     const runSearch = async () => {
-      if (!searchKeyword.trim()) {
-        setSearchResults([]);
-        return;
-      }
+      try {
+        if (!searchKeyword.trim()) {
+          setSearchResults([]);
+          return;
+        }
 
-      const results = await stockService.searchStocks(searchKeyword);
-      setSearchResults(results);
+        const results = await stockService.searchStocks(searchKeyword);
+        setSearchResults(results);
+      } catch (error) {
+        console.error(error);
+        setSearchResults([]);
+      }
     };
 
     runSearch();
   }, [searchKeyword]);
 
-  const handleStockClick = (id: number) => {
-    navigate(`/stock/${id}`);
+  const handleStockClick = (symbol: string) => {
+    navigate(`/stock/${symbol}`);
   };
 
   if (loading) {
@@ -87,14 +94,14 @@ export default function HomePage() {
             ) : (
               <ul className="space-y-1">
                 {searchResults.map((stock) => (
-                  <li key={stock.id}>
+                  <li key={stock.symbol}>
                     <button
                       type="button"
-                      onClick={() => handleStockClick(stock.id)}
+                      onClick={() => handleStockClick(stock.symbol)}
                       className="flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left transition hover:bg-white/[0.03] active:bg-white/[0.05]"
                     >
                       <span className="text-[20px] font-medium tracking-[-0.03em] text-white/92">
-                        {stock.name}
+                        {stock.name} ({stock.symbol})
                       </span>
                       <span className="text-[20px] font-semibold tracking-[-0.03em] text-[#ff4d43]">
                         {stock.score}%
@@ -114,14 +121,14 @@ export default function HomePage() {
         <SurfaceCard className="px-5 py-5">
           <ul className="space-y-1">
             {topStocks.map((stock, index) => (
-              <li key={stock.id}>
+              <li key={stock.symbol}>
                 <button
                   type="button"
-                  onClick={() => handleStockClick(stock.id)}
+                  onClick={() => handleStockClick(stock.symbol)}
                   className="flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left transition hover:bg-white/[0.03] active:bg-white/[0.05]"
                 >
                   <span className="text-[22px] font-medium tracking-[-0.03em] text-white/92">
-                    {index + 1}. {stock.name}
+                    {index + 1}. {stock.name} ({stock.symbol})
                   </span>
                   <span className="text-[22px] font-semibold tracking-[-0.03em] text-[#ff4d43]">
                     {stock.score}%
@@ -139,15 +146,15 @@ export default function HomePage() {
         <div className="space-y-4">
           {recommendations.map((item) => (
             <button
-              key={item.id}
+              key={item.symbol}
               type="button"
               className="block w-full text-left"
-              onClick={() => navigate(`/stock/${item.id}`)}
+              onClick={() => navigate(`/stock/${item.symbol}`)}
             >
               <SurfaceCard className="px-5 py-5 transition hover:bg-[#1a2127]">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-[24px] font-medium tracking-[-0.03em] text-white">
-                    {item.name}
+                    {item.name} ({item.symbol})
                   </h3>
                   <span className="text-[24px] font-semibold text-[#ff4d43]">
                     {item.score}%

@@ -1,11 +1,13 @@
 export interface Stock {
   id: number;
+  symbol: string;
   name: string;
   score: number;
 }
 
 export interface Recommendation {
   id: number;
+  symbol: string;
   name: string;
   score: number;
   reason: string;
@@ -23,6 +25,7 @@ export interface KeywordSource {
 
 export interface StockDetail {
   id: number;
+  symbol: string;
   name: string;
   score: number;
   sections: KeywordSource[];
