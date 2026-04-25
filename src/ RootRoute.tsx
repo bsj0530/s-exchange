@@ -43,7 +43,7 @@ export default function RootRoute() {
         />
 
         <Route
-          path="/stock/:id"
+          path="/stock/:symbol"
           element={
             <ProtectedRoute>
               <StockDetailPage />

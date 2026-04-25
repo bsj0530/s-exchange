@@ -18,7 +18,9 @@ type AuthResponse = {
   };
 };
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://ai-fund-manager-608360931735.asia-northeast3.run.app/api/v1";
 
 export default function SignupPage() {
   const navigate = useNavigate();
@@ -63,6 +65,8 @@ export default function SignupPage() {
       });
 
       if (!res.ok) {
+        const errorText = await res.text();
+        console.error("Signup error:", res.status, errorText);
         throw new Error("회원가입에 실패했습니다.");
       }
 
@@ -70,6 +74,7 @@ export default function SignupPage() {
 
       localStorage.setItem("access_token", data.tokens.access_token);
       localStorage.setItem("refresh_token", data.tokens.refresh_token);
+
       localStorage.setItem(
         "s-exchange-user",
         JSON.stringify({

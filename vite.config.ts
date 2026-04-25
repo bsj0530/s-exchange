@@ -11,4 +11,13 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  server: {
+    proxy: {
+      "/api/v1": {
+        target: "https://ai-fund-manager-608360931735.asia-northeast3.run.app",
+        changeOrigin: true,
+        secure: true,
+      },
+    },
+  },
 });

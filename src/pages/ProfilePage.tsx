@@ -5,21 +5,62 @@ import SearchInput from "../components/ui/SearchInput";
 import SectionTitle from "../components/ui/SectionTitle";
 import SurfaceCard from "../components/ui/SurfaceCard";
 import UserAvatarButton from "../components/ui/UserAvatarButton";
-import { stockService } from "../features/stock/api/stock.service";
-import type { Stock } from "../features/stock/model/stock.types";
+
+type Stock = {
+  id: number;
+  symbol: string;
+  name: string;
+  sector: string;
+  current_price: number;
+  rank_score: number | null;
+  trending_rank: number | null;
+};
+
+type SavedStockItem = {
+  id: number;
+  stock: Stock;
+};
+
+type MeResponse = {
+  id: number;
+  email: string;
+  nickname: string;
+  created_at: string;
+};
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export default function ProfilePage() {
   const navigate = useNavigate();
 
-  const [favorites, setFavorites] = useState<Stock[]>([]);
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [favorites, setFavorites] = useState<SavedStockItem[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
   const [searchResults, setSearchResults] = useState<Stock[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const getAuthHeaders = () => ({
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${localStorage.getItem("access_token")}`,
+  });
+
   const refreshFavorites = async () => {
     try {
-      const data = await stockService.getFavoriteStocks();
-      setFavorites(data);
+      const res = await fetch(`${API_BASE_URL}/me/saved-stocks`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+      });
+
+      const data = await res.json();
+
+      console.log("GET saved-stocks status:", res.status);
+      console.log("GET saved-stocks data:", data);
+
+      if (!res.ok) {
+        throw new Error("즐겨찾기 조회 실패");
+      }
+
+      setFavorites(Array.isArray(data) ? data : []);
     } catch (e) {
       console.error(e);
       setFavorites([]);
@@ -28,30 +69,54 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const init = async () => {
-      await refreshFavorites();
-      setLoading(false);
-    };
-    init();
-  }, []);
-
-  useEffect(() => {
-    const runSearch = async () => {
       try {
-        if (!searchKeyword.trim()) {
-          setSearchResults([]);
-          return;
+        const meRes = await fetch(`${API_BASE_URL}/me`, {
+          method: "GET",
+          headers: getAuthHeaders(),
+        });
+
+        const meData = await meRes.json();
+
+        console.log("GET me status:", meRes.status);
+        console.log("GET me data:", meData);
+
+        if (!meRes.ok) {
+          throw new Error("내 정보 조회 실패");
         }
 
-        const results = await stockService.searchStocks(searchKeyword);
-        setSearchResults(results);
+        setMe(meData);
+
+        await refreshFavorites();
       } catch (e) {
         console.error(e);
-        setSearchResults([]);
+        navigate("/", { replace: true });
+      } finally {
+        setLoading(false);
       }
     };
 
-    runSearch();
-  }, [searchKeyword]);
+    init();
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!searchKeyword.trim()) {
+      setSearchResults([]);
+      return;
+    }
+
+    const keyword = searchKeyword.trim().toLowerCase();
+
+    const results = favorites
+      .map((item) => item.stock)
+      .filter(
+        (stock) =>
+          stock.name.toLowerCase().includes(keyword) ||
+          stock.symbol.toLowerCase().includes(keyword) ||
+          stock.sector.toLowerCase().includes(keyword),
+      );
+
+    setSearchResults(results);
+  }, [searchKeyword, favorites]);
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -62,15 +127,32 @@ export default function ProfilePage() {
 
   const handleRemoveFavorite = async (symbol: string) => {
     try {
-      await stockService.toggleFavorite(symbol);
+      const res = await fetch(`${API_BASE_URL}/me/saved-stocks/${symbol}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+      });
+
+      console.log("DELETE saved-stock status:", res.status);
+
+      if (!res.ok && res.status !== 204) {
+        const errorText = await res.text();
+        console.error("Delete saved stock error:", res.status, errorText);
+        throw new Error("즐겨찾기 삭제 실패");
+      }
+
       await refreshFavorites();
     } catch (e) {
       console.error(e);
+      alert("즐겨찾기 삭제에 실패했습니다.");
     }
   };
 
   const handleStockClick = (symbol: string) => {
     navigate(`/stock/${symbol}`);
+  };
+
+  const getScore = (stock: Stock) => {
+    return stock.rank_score ?? stock.trending_rank ?? 0;
   };
 
   if (loading) {
@@ -92,6 +174,16 @@ export default function ProfilePage() {
 
       <div className="mb-6 h-px bg-white/8" />
 
+      {me && (
+        <SurfaceCard className="mb-6 px-5 py-5">
+          <p className="text-sm text-white/45">내 정보</p>
+          <h2 className="mt-1 text-[26px] font-semibold text-white">
+            {me.nickname}
+          </h2>
+          <p className="mt-1 text-sm text-white/55">{me.email}</p>
+        </SurfaceCard>
+      )}
+
       {searchKeyword.trim() && (
         <section className="mb-7">
           <SectionTitle title="검색 결과" />
@@ -112,7 +204,7 @@ export default function ProfilePage() {
                         {stock.name} ({stock.symbol})
                       </span>
                       <span className="text-[20px] font-semibold text-[#ff4d43]">
-                        {stock.score}%
+                        {getScore(stock)}%
                       </span>
                     </button>
                   </li>
@@ -144,32 +236,36 @@ export default function ProfilePage() {
             </p>
           ) : (
             <ul className="space-y-2">
-              {favorites.map((stock) => (
-                <li key={stock.symbol} className="rounded-2xl px-2 py-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleStockClick(stock.symbol)}
-                      className="flex flex-1 items-center justify-between rounded-2xl px-3 py-3 text-left transition hover:bg-white/[0.03]"
-                    >
-                      <span className="text-[20px] font-medium text-white/92">
-                        {stock.name} ({stock.symbol})
-                      </span>
-                      <span className="text-[20px] font-semibold text-[#ff4d43]">
-                        {stock.score}%
-                      </span>
-                    </button>
+              {favorites.map((item) => {
+                const stock = item.stock;
 
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveFavorite(stock.symbol)}
-                      className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/65 transition hover:bg-white/[0.06]"
-                    >
-                      제거
-                    </button>
-                  </div>
-                </li>
-              ))}
+                return (
+                  <li key={item.id} className="rounded-2xl px-2 py-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleStockClick(stock.symbol)}
+                        className="flex flex-1 items-center justify-between rounded-2xl px-3 py-3 text-left transition hover:bg-white/[0.03]"
+                      >
+                        <span className="text-[20px] font-medium text-white/92">
+                          {stock.name} ({stock.symbol})
+                        </span>
+                        <span className="text-[20px] font-semibold text-[#ff4d43]">
+                          {getScore(stock)}%
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFavorite(stock.symbol)}
+                        className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/65 transition hover:bg-white/[0.06]"
+                      >
+                        제거
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </SurfaceCard>
